@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+  - '@firebase/util'
+  - protobufjs
+  - '@swc/core'
+  - core-js
+
+allowBuilds:
+  esbuild: true
+  '@firebase/util': true
+  protobufjs: true
+  '@swc/core': true
+  core-js: false

@@ -1,0 +1,26 @@
+{
+  "name": "PontoLivre — ponto e RH",
+  "short_name": "PontoLivre",
+  "description": "Controle de ponto e RH gratuito, com espelho de ponto, solicitações e reconhecimento facial opcional.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Bater ponto",
+      "url": "./",
+      "description": "Abrir a tela de registro de ponto"
+    }
+  ]
+}
