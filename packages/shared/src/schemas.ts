@@ -25,7 +25,10 @@ export const employeeSchema = z.object({
   email: z.union([z.string().email('E-mail inválido'), z.literal('')]).optional(),
   phone: z.string().max(30).optional(),
   cpf: z
-    .union([z.string().regex(/^\d{3}\.\d{3}\.\d{3}-\d{2}$|^\d{11}$/, 'CPF inválido'), z.literal('')])
+    .union([
+      z.string().regex(/^\d{3}\.\d{3}\.\d{3}-\d{2}$|^\d{11}$/, 'CPF inválido'),
+      z.literal(''),
+    ])
     .optional(),
   department: z.string().min(1, 'Informe o departamento').max(80),
   position: z.string().min(1, 'Informe o cargo').max(80),
@@ -49,7 +52,7 @@ export const requestSchema = z.object({
   date: isoDateSchema,
   reason: z.string().min(10, 'Descreva com pelo menos 10 caracteres').max(2000),
   attachmentName: z.string().max(200).optional(),
-  attachmentData: z.string().max(1_200_000).optional(),
+  attachmentData: z.string().max(950_000).optional(),
 });
 export type RequestForm = z.infer<typeof requestSchema>;
 

@@ -74,6 +74,7 @@ let firestore: Firestore;
 try {
   firestore = initializeFirestore(app, {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    ignoreUndefinedProperties: true,
   });
 } catch {
   firestore = getFirestore(app);
@@ -85,7 +86,7 @@ let emulatorsConnected = false;
 if (useEmulators && !emulatorsConnected) {
   try {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    connectFirestoreEmulator(db, '127.0.0.1', 8081);
     emulatorsConnected = true;
   } catch {
     /* emuladores já conectados */
@@ -141,14 +142,52 @@ function toEmployee(id: string, data: Record<string, unknown>): Employee {
   };
 }
 
+function toRequest(id: string, data: Record<string, unknown>): TimeRequest {
+  return {
+    id,
+    employeeId: String(data.employeeId ?? ''),
+    kind: (data.kind as TimeRequest['kind']) ?? 'other',
+    date: String(data.date ?? ''),
+    reason: String(data.reason ?? ''),
+    attachmentName: data.attachmentName ? String(data.attachmentName) : undefined,
+    attachmentData: data.attachmentData ? String(data.attachmentData) : undefined,
+    status: (data.status as TimeRequest['status']) ?? 'pending',
+    createdAt: millis(data.createdAt),
+    decidedAt: data.decidedAt ? millis(data.decidedAt) : undefined,
+    decidedBy: data.decidedBy ? String(data.decidedBy) : undefined,
+    decisionNote: data.decisionNote ? String(data.decisionNote) : undefined,
+  };
+}
+
+function toAuditEntry(id: string, data: Record<string, unknown>): AuditEntry {
+  return {
+    id,
+    at: millis(data.at),
+    actorUid: String(data.actorUid ?? ''),
+    actorEmail: String(data.actorEmail ?? ''),
+    action: String(data.action ?? ''),
+    entity: String(data.entity ?? ''),
+    entityId: String(data.entityId ?? ''),
+    justification: String(data.justification ?? ''),
+    before: data.before ?? null,
+    after: data.after ?? null,
+  };
+}
+
 function friendlyAuthError(error: unknown): Error {
   const code = (error as { code?: string }).code ?? '';
-  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
+  if (
+    code.includes('invalid-credential') ||
+    code.includes('wrong-password') ||
+    code.includes('user-not-found')
+  ) {
     return new Error('E-mail ou senha incorretos.');
   }
-  if (code.includes('too-many-requests')) return new Error('Muitas tentativas. Tente novamente em alguns minutos.');
+  if (code.includes('too-many-requests'))
+    return new Error('Muitas tentativas. Tente novamente em alguns minutos.');
   if (code.includes('email-already-in-use')) return new Error('Este e-mail já está cadastrado.');
-  if (code.includes('weak-password')) return new Error('A senha precisa ter pelo menos 8 caracteres.');
+  if (code.includes('weak-password'))
+    return new Error('A senha precisa ter pelo menos 8 caracteres.');
   return error instanceof Error ? error : new Error('Não foi possível concluir a operação.');
 }
 
@@ -189,8 +228,8 @@ export class FirebaseAdapter implements DataAdapter {
     after?: unknown,
   ): Promise<void> {
     const user = await this.guard();
-    const entry: Omit<AuditEntry, 'id'> = {
-      at: Date.now(),
+    await setDoc(doc(collection(db, 'audit')), {
+      at: serverTimestamp(),
       actorUid: user.uid,
       actorEmail: user.email,
       action,
@@ -199,8 +238,7 @@ export class FirebaseAdapter implements DataAdapter {
       justification,
       before: before ?? null,
       after: after ?? null,
-    };
-    await setDoc(doc(collection(db, 'audit')), entry);
+    });
   }
 
   private publicDoc(employee: Employee): Omit<PublicEmployee, 'id'> {
@@ -268,7 +306,11 @@ export class FirebaseAdapter implements DataAdapter {
       return !snapshot.exists() || snapshot.data().completed !== true;
     },
     setupAdmin: async (input: SetupInput): Promise<void> => {
-      const credential = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        input.email.trim(),
+        input.password,
+      );
       const uid = credential.user.uid;
       const batch = writeBatch(db);
       batch.set(doc(db, 'users', uid), {
@@ -285,20 +327,35 @@ export class FirebaseAdapter implements DataAdapter {
       });
       batch.set(doc(db, 'settings', 'main'), { ...DEFAULT_SETTINGS }, { merge: true });
       await batch.commit();
-      await this.log('system.bootstrap', 'settings', 'bootstrap', 'Configuração inicial do sistema');
+      await this.log(
+        'system.bootstrap',
+        'settings',
+        'bootstrap',
+        'Configuração inicial do sistema',
+      );
     },
   };
 
   publicEmployees = {
     list: async (): Promise<PublicEmployee[]> => {
-      const snapshot = await getDocs(query(collection(db, 'publicEmployees'), orderBy('name'), queryLimit(500)));
-      return snapshot.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<PublicEmployee, 'id'>) }));
+      const snapshot = await getDocs(
+        query(collection(db, 'publicEmployees'), orderBy('name'), queryLimit(500)),
+      );
+      return snapshot.docs.map((item) => ({
+        id: item.id,
+        ...(item.data() as Omit<PublicEmployee, 'id'>),
+      }));
     },
     subscribe: (callback: (employees: PublicEmployee[]) => void): (() => void) => {
       return onSnapshot(
         query(collection(db, 'publicEmployees'), orderBy('name'), queryLimit(500)),
         (snapshot) => {
-          callback(snapshot.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<PublicEmployee, 'id'>) })));
+          callback(
+            snapshot.docs.map((item) => ({
+              id: item.id,
+              ...(item.data() as Omit<PublicEmployee, 'id'>),
+            })),
+          );
         },
         () => callback([]),
       );
@@ -350,7 +407,16 @@ export class FirebaseAdapter implements DataAdapter {
         ...before,
         ...rest,
         updatedAt: Date.now(),
-        consent: consentGranted === undefined ? before.consent : consentGranted ? { grantedAt: Date.now(), version: '1.0' } : { grantedAt: before.consent?.grantedAt ?? null, version: '1.0', revokedAt: Date.now() },
+        consent:
+          consentGranted === undefined
+            ? before.consent
+            : consentGranted
+              ? { grantedAt: Date.now(), version: '1.0' }
+              : {
+                  grantedAt: before.consent?.grantedAt ?? null,
+                  version: '1.0',
+                  revokedAt: Date.now(),
+                },
       };
       await this.writeEmployee(after, before);
       await this.log('employee.update', 'employees', id, 'Alteração cadastral', before, after);
@@ -405,7 +471,11 @@ export class FirebaseAdapter implements DataAdapter {
         createdAt: now,
       };
     },
-    listByEmployee: async (employeeId: string, startMs: number, endMs: number): Promise<Punch[]> => {
+    listByEmployee: async (
+      employeeId: string,
+      startMs: number,
+      endMs: number,
+    ): Promise<Punch[]> => {
       const snapshot = await getDocs(
         query(
           collection(db, 'punches'),
@@ -497,7 +567,14 @@ export class FirebaseAdapter implements DataAdapter {
       const snapshot = await getDoc(doc(db, 'schedules', id));
       if (!snapshot.exists()) throw new Error('Jornada não encontrada.');
       await updateDoc(doc(db, 'schedules', id), { ...input, updatedAt: Date.now() });
-      await this.log('schedule.update', 'schedules', id, 'Alteração de jornada', snapshot.data(), input);
+      await this.log(
+        'schedule.update',
+        'schedules',
+        id,
+        'Alteração de jornada',
+        snapshot.data(),
+        input,
+      );
     },
   };
 
@@ -525,26 +602,35 @@ export class FirebaseAdapter implements DataAdapter {
   requests = {
     list: async (): Promise<TimeRequest[]> => {
       await this.guard();
-      const snapshot = await getDocs(query(collection(db, 'requests'), orderBy('createdAt', 'desc'), queryLimit(300)));
-      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as TimeRequest);
+      const snapshot = await getDocs(
+        query(collection(db, 'requests'), orderBy('createdAt', 'desc'), queryLimit(300)),
+      );
+      return snapshot.docs.map((item) => toRequest(item.id, item.data()));
     },
     listByEmployee: async (employeeId: string): Promise<TimeRequest[]> => {
       const snapshot = await getDocs(
-        query(collection(db, 'requests'), where('employeeId', '==', employeeId), orderBy('createdAt', 'desc')),
+        query(
+          collection(db, 'requests'),
+          where('employeeId', '==', employeeId),
+          orderBy('createdAt', 'desc'),
+        ),
       );
-      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as TimeRequest);
+      return snapshot.docs.map((item) => toRequest(item.id, item.data()));
     },
     get: async (id: string): Promise<TimeRequest | null> => {
       const snapshot = await getDoc(doc(db, 'requests', id));
-      return snapshot.exists() ? ({ id, ...snapshot.data() } as TimeRequest) : null;
+      return snapshot.exists() ? toRequest(id, snapshot.data()) : null;
     },
     create: async (
       input: Omit<TimeRequest, 'id' | 'status' | 'createdAt' | 'decidedAt' | 'decidedBy'>,
     ): Promise<TimeRequest> => {
       const id = randomId(16);
-      const request: TimeRequest = { ...input, id, status: 'pending', createdAt: Date.now() };
-      await setDoc(doc(db, 'requests', id), request);
-      return request;
+      await setDoc(doc(db, 'requests', id), {
+        ...input,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+      });
+      return { ...input, id, status: 'pending', createdAt: Date.now() };
     },
     decide: async (id: string, decision: RequestDecision): Promise<void> => {
       const user = await this.guard();
@@ -552,22 +638,31 @@ export class FirebaseAdapter implements DataAdapter {
       if (!snapshot.exists()) throw new Error('Solicitação não encontrada.');
       await updateDoc(doc(db, 'requests', id), {
         status: decision.status,
-        decidedAt: Date.now(),
+        decidedAt: serverTimestamp(),
         decidedBy: user.uid,
         decisionNote: decision.note ?? null,
       });
-      await this.log(`request.${decision.status}`, 'requests', id, decision.note || 'Decisão', snapshot.data(), {
-        ...snapshot.data(),
-        status: decision.status,
-      });
+      await this.log(
+        `request.${decision.status}`,
+        'requests',
+        id,
+        decision.note || 'Decisão',
+        snapshot.data(),
+        {
+          ...snapshot.data(),
+          status: decision.status,
+        },
+      );
     },
   };
 
   audit = {
     list: async (max = 200): Promise<AuditEntry[]> => {
       await this.guard();
-      const snapshot = await getDocs(query(collection(db, 'audit'), orderBy('at', 'desc'), queryLimit(max)));
-      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AuditEntry);
+      const snapshot = await getDocs(
+        query(collection(db, 'audit'), orderBy('at', 'desc'), queryLimit(max)),
+      );
+      return snapshot.docs.map((item) => toAuditEntry(item.id, item.data()));
     },
   };
 
@@ -600,14 +695,24 @@ export class FirebaseAdapter implements DataAdapter {
         authorized,
         revokedAt: authorized ? null : Date.now(),
       });
-      await this.log(authorized ? 'device.authorize' : 'device.revoke', 'devices', id, 'Autorização de quiosque', snapshot.data(), { authorized });
+      await this.log(
+        authorized ? 'device.authorize' : 'device.revoke',
+        'devices',
+        id,
+        'Autorização de quiosque',
+        snapshot.data(),
+        { authorized },
+      );
     },
   };
 
   settings = {
     get: async (): Promise<CompanySettings> => {
       const snapshot = await getDoc(doc(db, 'settings', 'main'));
-      return { ...DEFAULT_SETTINGS, ...(snapshot.exists() ? snapshot.data() : {}) } as CompanySettings;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...(snapshot.exists() ? snapshot.data() : {}),
+      } as CompanySettings;
     },
     update: async (input: Partial<CompanySettings>): Promise<void> => {
       const before = await this.settings.get();
@@ -623,20 +728,34 @@ export class FirebaseAdapter implements DataAdapter {
     list: async (): Promise<SealRecord[]> => {
       await this.guard();
       const snapshot = await getDocs(collection(db, 'seals'));
-      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as SealRecord);
+      return snapshot.docs.map((item) => {
+        const data = item.data();
+        return {
+          id: item.id,
+          month: String(data.month ?? ''),
+          hash: String(data.hash ?? ''),
+          count: Number(data.count ?? 0),
+          createdAt: millis(data.createdAt),
+          createdBy: String(data.createdBy ?? ''),
+        };
+      });
     },
     create: async (month: string, hash: string, count: number): Promise<void> => {
       const user = await this.guard();
-      const seal: SealRecord = {
-        id: randomId(12),
+      const id = randomId(12);
+      await setDoc(doc(db, 'seals', id), {
         month,
         hash,
         count,
-        createdAt: Date.now(),
+        createdAt: serverTimestamp(),
         createdBy: user.uid,
-      };
-      await setDoc(doc(db, 'seals', seal.id), seal);
-      await this.log('month.seal', 'seals', seal.id, `Fechamento do mês ${month}`, null, seal);
+      });
+      await this.log('month.seal', 'seals', id, `Fechamento do mês ${month}`, null, {
+        id,
+        month,
+        hash,
+        count,
+      });
     },
   };
 
@@ -656,12 +775,18 @@ export class FirebaseAdapter implements DataAdapter {
         };
       });
     },
-    create: async (input: { name: string; email: string; password: string; role: HrRole }): Promise<void> => {
+    create: async (input: {
+      name: string;
+      email: string;
+      password: string;
+      role: HrRole;
+    }): Promise<void> => {
       await this.guard();
       const secondary = initializeApp(firebaseConfig, `secondary-${Date.now()}`);
       try {
         const secondaryAuth = getAuth(secondary);
-        if (useEmulators) connectAuthEmulator(secondaryAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
+        if (useEmulators)
+          connectAuthEmulator(secondaryAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
         const credential = await createUserWithEmailAndPassword(
           secondaryAuth,
           input.email.trim(),
@@ -717,7 +842,12 @@ export class FirebaseAdapter implements DataAdapter {
   faces = {
     save: async (employeeId: string, template: FaceTemplate): Promise<void> => {
       await setDoc(doc(db, 'faceTemplates', employeeId), template);
-      await this.log('face.enroll', 'faceTemplates', employeeId, 'Cadastro biométrico com consentimento');
+      await this.log(
+        'face.enroll',
+        'faceTemplates',
+        employeeId,
+        'Cadastro biométrico com consentimento',
+      );
     },
     get: async (employeeId: string): Promise<FaceTemplate | null> => {
       const snapshot = await getDoc(doc(db, 'faceTemplates', employeeId));
@@ -726,7 +856,10 @@ export class FirebaseAdapter implements DataAdapter {
     list: async (): Promise<Array<FaceTemplate & { employeeId: string }>> => {
       await this.guard();
       const snapshot = await getDocs(collection(db, 'faceTemplates'));
-      return snapshot.docs.map((item) => ({ ...(item.data() as FaceTemplate), employeeId: item.id }));
+      return snapshot.docs.map((item) => ({
+        ...(item.data() as FaceTemplate),
+        employeeId: item.id,
+      }));
     },
     remove: async (employeeId: string): Promise<void> => {
       await deleteDoc(doc(db, 'faceTemplates', employeeId));
@@ -749,7 +882,16 @@ export class FirebaseAdapter implements DataAdapter {
   exportAll = async (): Promise<Record<string, unknown>> => {
     await this.guard();
     const data: Record<string, unknown> = {};
-    for (const name of ['employees', 'punches', 'requests', 'schedules', 'holidays', 'audit', 'devices', 'seals']) {
+    for (const name of [
+      'employees',
+      'punches',
+      'requests',
+      'schedules',
+      'holidays',
+      'audit',
+      'devices',
+      'seals',
+    ]) {
       const snapshot = await getDocs(collection(db, name));
       data[name] = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
     }

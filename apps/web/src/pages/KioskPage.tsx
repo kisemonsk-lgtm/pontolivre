@@ -35,9 +35,11 @@ export function KioskPage() {
   useEffect(() => {
     const acquire = async () => {
       try {
-        const wakeLock = (navigator as unknown as {
-          wakeLock?: { request: (type: string) => Promise<{ release: () => Promise<void> }> };
-        }).wakeLock;
+        const wakeLock = (
+          navigator as unknown as {
+            wakeLock?: { request: (type: string) => Promise<{ release: () => Promise<void> }> };
+          }
+        ).wakeLock;
         if (wakeLock) wakeLockRef.current = await wakeLock.request('screen');
       } catch {
         /* wake lock indisponível */
@@ -82,10 +84,21 @@ export function KioskPage() {
     }, 4200);
   };
 
+  const currentDeviceId = (): string | undefined => {
+    try {
+      return localStorage.getItem(DEVICE_KEY) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   const punchByName = async (employee: PublicEmployee) => {
     setError('');
     try {
-      const punch = await createPunch.mutateAsync({ employeeId: employee.id, method: 'name' });
+      const punch = await createPunch.mutateAsync({
+        employeeId: employee.id,
+        method: 'name',
+      });
       setNameOpen(false);
       setSearch('');
       done(employee, punch);
@@ -97,19 +110,27 @@ export function KioskPage() {
   const onRecognized = useCallback(
     async (employee: PublicEmployee) => {
       try {
-        const punch = await createPunch.mutateAsync({ employeeId: employee.id, method: 'face' });
+        const punch = await createPunch.mutateAsync({
+          employeeId: employee.id,
+          method: 'face',
+          deviceId: currentDeviceId(),
+        });
         done(employee, punch);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Não foi possível registrar.');
         setFaceKey((value) => value + 1);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [createPunch],
   );
 
   const filtered = useMemo(
-    () => employees.filter((employee) => fuzzyMatch(employee.name, search) || fuzzyMatch(employee.registration, search)),
+    () =>
+      employees.filter(
+        (employee) =>
+          fuzzyMatch(employee.name, search) || fuzzyMatch(employee.registration, search),
+      ),
     [employees, search],
   );
 
@@ -131,8 +152,12 @@ export function KioskPage() {
         <MonitorSmartphone size={40} aria-hidden="true" />
         <h1>Quiosque não autorizado</h1>
         <p>Entre com a conta do RH neste aparelho para liberar o reconhecimento facial.</p>
-        <Link to="/rh/login" className="btn btn-primary">Entrar como RH</Link>
-        <Link to="/" className="small">Voltar ao ponto</Link>
+        <Link to="/rh/login" className="btn btn-primary">
+          Entrar como RH
+        </Link>
+        <Link to="/" className="small">
+          Voltar ao ponto
+        </Link>
       </div>
     );
   }
@@ -148,7 +173,12 @@ export function KioskPage() {
           <span className="kiosk-status">
             <ShieldCheck size={13} /> {authorized ? 'quiosque autorizado' : 'modo demonstração'}
           </span>
-          <button type="button" className="icon-btn" onClick={() => void requestFullscreen()} aria-label="Tela cheia">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => void requestFullscreen()}
+            aria-label="Tela cheia"
+          >
             <Expand size={16} />
           </button>
         </div>
@@ -167,34 +197,42 @@ export function KioskPage() {
         </section>
 
         <section className="kiosk-panel">
-          <FacePunchTab key={faceKey} employees={employees} onRecognized={(employee) => void onRecognized(employee)} autoStart />
+          <FacePunchTab
+            key={faceKey}
+            employees={employees}
+            onRecognized={(employee) => void onRecognized(employee)}
+            autoStart
+          />
           <Button variant="secondary" onClick={() => setNameOpen(true)}>
             <Search size={16} /> Prefiro escolher meu nome
           </Button>
-          {error && <p className="small" role="alert">{error}</p>}
+          {error && (
+            <p className="small" role="alert">
+              {error}
+            </p>
+          )}
         </section>
       </main>
 
       <footer className="kiosk-foot">
         <span>{employees.length} pessoas cadastradas</span>
-        <Link to="/rh" className="small">Sair do quiosque</Link>
+        <Link to="/rh" className="small">
+          Sair do quiosque
+        </Link>
       </footer>
 
       {success && (
         <div className="kiosk-success" role="status">
-          <span className="kiosk-success-icon"><Check size={34} /></span>
+          <span className="kiosk-success-icon">
+            <Check size={34} />
+          </span>
           <strong>{success.name}</strong>
           <p>Ponto registrado às {humanTime(success.punch.at)}</p>
           <span className="tiny subtle">horário definido pelo servidor</span>
         </div>
       )}
 
-      <Modal
-        open={nameOpen}
-        onOpenChange={setNameOpen}
-        title="Escolher meu nome"
-        wide
-      >
+      <Modal open={nameOpen} onOpenChange={setNameOpen} title="Escolher meu nome" wide>
         <div className="stack">
           <SearchInput
             label="Buscar funcionário"

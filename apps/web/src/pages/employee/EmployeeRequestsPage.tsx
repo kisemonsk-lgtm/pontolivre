@@ -95,8 +95,8 @@ export function EmployeeRequestsPage() {
       setAttachment(null);
       return;
     }
-    if (file.size > 1_200_000) {
-      setError('Anexo muito grande. Use um arquivo de até 1,2 MB.');
+    if (file.size > 700_000) {
+      setError('Anexo muito grande. Use um arquivo de até 700 KB.');
       return;
     }
     const data = await new Promise<string>((resolve, reject) => {
@@ -150,7 +150,10 @@ export function EmployeeRequestsPage() {
 
   return (
     <EmployeeLayout>
-      <div className="row-between wrap" style={{ marginBottom: 'var(--space-5)', alignItems: 'flex-start' }}>
+      <div
+        className="row-between wrap"
+        style={{ marginBottom: 'var(--space-5)', alignItems: 'flex-start' }}
+      >
         <div className="row" style={{ gap: 14 }}>
           <Link to="/" aria-label="Voltar" className="icon-btn">
             <ArrowLeft size={17} />
@@ -202,7 +205,8 @@ export function EmployeeRequestsPage() {
                     <StatusBadge status={request.status} labels={statusLabels} />
                   </div>
                   <p className="small muted" style={{ marginTop: 4 }}>
-                    Referência {formatDate(request.date)} · enviada em {formatDateTime(request.createdAt)}
+                    Referência {formatDate(request.date)} · enviada em{' '}
+                    {formatDateTime(request.createdAt)}
                   </p>
                 </div>
                 {request.attachmentName && (
@@ -211,9 +215,14 @@ export function EmployeeRequestsPage() {
                   </Badge>
                 )}
               </div>
-              <p className="small" style={{ marginTop: 10 }}>{request.reason}</p>
+              <p className="small" style={{ marginTop: 10 }}>
+                {request.reason}
+              </p>
               {request.decisionNote && (
-                <p className="tiny subtle" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                <p
+                  className="tiny subtle"
+                  style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}
+                >
                   Retorno do RH: {request.decisionNote}
                 </p>
               )}
@@ -223,8 +232,8 @@ export function EmployeeRequestsPage() {
       )}
 
       <div className="row small subtle" style={{ marginTop: 'var(--space-5)', gap: 8 }}>
-        <ShieldCheck size={14} aria-hidden="true" />
-        O histórico fica neste navegador. Em outro aparelho, o RH pode consultar a solicitação pelo seu nome.
+        <ShieldCheck size={14} aria-hidden="true" />O histórico fica neste navegador. Em outro
+        aparelho, o RH pode consultar a solicitação pelo seu nome.
       </div>
 
       <Modal
@@ -246,7 +255,11 @@ export function EmployeeRequestsPage() {
         <div className="stack">
           <div className="grid-2">
             <Field label={t('requests.kind')} htmlFor="request-kind">
-              <NativeSelect id="request-kind" value={kind} onChange={(event) => setKind(event.target.value as RequestKind)}>
+              <NativeSelect
+                id="request-kind"
+                value={kind}
+                onChange={(event) => setKind(event.target.value as RequestKind)}
+              >
                 {KINDS.map((item) => (
                   <option key={item} value={item}>
                     {t(`requests.kind.${item}`)}
@@ -255,7 +268,12 @@ export function EmployeeRequestsPage() {
               </NativeSelect>
             </Field>
             <Field label={t('requests.date')} htmlFor="request-date">
-              <Input id="request-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+              <Input
+                id="request-date"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
             </Field>
           </div>
           <Field label={t('requests.reason')} htmlFor="request-reason" error={error}>
@@ -267,7 +285,11 @@ export function EmployeeRequestsPage() {
               aria-invalid={Boolean(error)}
             />
           </Field>
-          <Field label={t('requests.attachment')} htmlFor="request-file" hint="PDF ou imagem, até 1,2 MB.">
+          <Field
+            label={t('requests.attachment')}
+            htmlFor="request-file"
+            hint="PDF ou imagem, até 700 KB."
+          >
             <input
               id="request-file"
               className="input"

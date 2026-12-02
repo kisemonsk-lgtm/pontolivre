@@ -75,7 +75,9 @@ export function CommandPalette() {
     return commands.filter((command) => {
       if (!user && !command.public) return false;
       if (!term) return true;
-      return command.label.toLowerCase().includes(term) || command.group.toLowerCase().includes(term);
+      return (
+        command.label.toLowerCase().includes(term) || command.group.toLowerCase().includes(term)
+      );
     });
   }, [query, user]);
 
@@ -93,9 +95,6 @@ export function CommandPalette() {
       role="dialog"
       aria-modal="true"
       aria-label="Paleta de comandos"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) setOpen(false);
-      }}
     >
       <div className="command">
         <input
@@ -138,6 +137,12 @@ export function CommandPalette() {
                 data-active={index === active}
                 className="command-item"
                 onMouseEnter={() => setActive(index)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    go(command);
+                  }
+                }}
                 onClick={() => go(command)}
               >
                 <Icon aria-hidden="true" />
@@ -147,7 +152,10 @@ export function CommandPalette() {
             );
           })}
         </ul>
-        <div className="row-between tiny subtle" style={{ padding: '10px 16px', borderTop: '1px solid var(--border)' }}>
+        <div
+          className="row-between tiny subtle"
+          style={{ padding: '10px 16px', borderTop: '1px solid var(--border)' }}
+        >
           <span>Enter para abrir</span>
           <span className="row" style={{ gap: 4 }}>
             <span className="kbd">Ctrl</span>
@@ -166,9 +174,19 @@ export function CommandTrigger({ className }: { className?: string }) {
       className={cn('icon-btn', className)}
       aria-label="Abrir paleta de comandos"
       title="Paleta de comandos (Ctrl+K)"
-      onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
+      onClick={() =>
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+      }
     >
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <svg
+        width="17"
+        height="17"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
       </svg>

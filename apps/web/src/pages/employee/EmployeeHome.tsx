@@ -67,7 +67,11 @@ export function EmployeeHome() {
   const [flow, setFlow] = useState<'punch' | 'mirror' | null>(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<PublicEmployee | null>(null);
-  const [result, setResult] = useState<{ employee: PublicEmployee; punch: Punch; label: string } | null>(null);
+  const [result, setResult] = useState<{
+    employee: PublicEmployee;
+    punch: Punch;
+    label: string;
+  } | null>(null);
   const [error, setError] = useState('');
   const [last, setLast] = useState<LastReceipt | null>(() => {
     try {
@@ -92,8 +96,7 @@ export function EmployeeHome() {
 
   const filtered = useMemo(() => {
     const list = employees.filter(
-      (employee) =>
-        fuzzyMatch(employee.name, search) || fuzzyMatch(employee.registration, search),
+      (employee) => fuzzyMatch(employee.name, search) || fuzzyMatch(employee.registration, search),
     );
     return [...list].sort((a, b) => {
       if (a.id === lastEmployeeId) return -1;
@@ -153,7 +156,10 @@ export function EmployeeHome() {
       } catch {
         /* armazenamento indisponível */
       }
-      push({ title: t('clock.doneTitle'), description: `${selected.name} · ${humanTime(punch.at)}` });
+      push({
+        title: t('clock.doneTitle'),
+        description: `${selected.name} · ${humanTime(punch.at)}`,
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível registrar o ponto.');
     }
@@ -173,7 +179,9 @@ export function EmployeeHome() {
           </span>
           <div className="clock-time" id="relogio" aria-live="off">
             {now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-            <span className="seconds">{now.toLocaleTimeString('pt-BR', { second: '2-digit' }).replace(/\D/g, '')}</span>
+            <span className="seconds">
+              {now.toLocaleTimeString('pt-BR', { second: '2-digit' }).replace(/\D/g, '')}
+            </span>
           </div>
           <p className="clock-date">{humanDate(toKey(now), 'pt-BR')}</p>
 
@@ -182,7 +190,11 @@ export function EmployeeHome() {
               <Fingerprint aria-hidden="true" />
               {t('clock.punch')}
             </Button>
-            <button type="button" className="btn btn-secondary btn-lg" onClick={() => open('mirror')}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-lg"
+              onClick={() => open('mirror')}
+            >
               {t('mirror.title')}
               <ArrowRight size={17} aria-hidden="true" />
             </button>
@@ -241,7 +253,10 @@ export function EmployeeHome() {
                 <ShieldCheck size={12} aria-hidden="true" /> Auditável
               </Badge>
             </div>
-            <ol className="stack-sm small" style={{ margin: 0, paddingLeft: 18, color: 'var(--text-muted)' }}>
+            <ol
+              className="stack-sm small"
+              style={{ margin: 0, paddingLeft: 18, color: 'var(--text-muted)' }}
+            >
               <li>Escolha seu nome ou use o reconhecimento facial.</li>
               <li>Confirme a batida — o horário vem do servidor.</li>
               <li>Consulte o espelho e envie solicitações ao RH.</li>
@@ -253,8 +268,20 @@ export function EmployeeHome() {
       <Modal
         open={flow !== null}
         onOpenChange={(value) => (value ? undefined : close())}
-        title={result ? t('clock.doneTitle') : flow === 'mirror' ? t('mirror.title') : t('clock.selectEmployee')}
-        description={result ? undefined : flow === 'mirror' ? t('mirror.subtitle') : 'Escolha como identificar você.'}
+        title={
+          result
+            ? t('clock.doneTitle')
+            : flow === 'mirror'
+              ? t('mirror.title')
+              : t('clock.selectEmployee')
+        }
+        description={
+          result
+            ? undefined
+            : flow === 'mirror'
+              ? t('mirror.subtitle')
+              : 'Escolha como identificar você.'
+        }
         wide
       >
         {result ? (
@@ -264,7 +291,8 @@ export function EmployeeHome() {
               <div className="grow">
                 <strong>{result.employee.name}</strong>
                 <p>
-                  {result.label} · {humanTime(result.punch.at)} · {humanDate(toKey(new Date(result.punch.at)))}
+                  {result.label} · {humanTime(result.punch.at)} ·{' '}
+                  {humanDate(toKey(new Date(result.punch.at)))}
                 </p>
               </div>
               <Check aria-hidden="true" />
@@ -294,7 +322,8 @@ export function EmployeeHome() {
               <div className="grow">
                 <strong>{selected.name}</strong>
                 <p>
-                  Matrícula {selected.registration} · o horário será definido pelo sistema ao confirmar.
+                  Matrícula {selected.registration} · o horário será definido pelo sistema ao
+                  confirmar.
                 </p>
               </div>
             </div>
@@ -338,7 +367,11 @@ export function EmployeeHome() {
                 {recent.length > 0 && !search && (
                   <div className="stack-sm">
                     <span className="tiny subtle">Último acesso neste aparelho</span>
-                    <button type="button" className="employee-option employee-option-recent" onClick={() => pick(recent[0]!)}>
+                    <button
+                      type="button"
+                      className="employee-option employee-option-recent"
+                      onClick={() => pick(recent[0]!)}
+                    >
                       <Avatar name={recent[0]!.name} size="lg" />
                       <span>
                         <strong>{recent[0]!.name}</strong>
@@ -361,14 +394,13 @@ export function EmployeeHome() {
                     description="Confira a grafia ou procure pelo RH."
                   />
                 ) : (
-                  <div className="employee-grid-picker" role="list">
+                  <div className="employee-grid-picker">
                     {filtered.map((employee) => (
                       <button
                         key={employee.id}
                         type="button"
                         className="employee-option"
                         onClick={() => pick(employee)}
-                        role="listitem"
                       >
                         <Avatar name={employee.name} size="lg" />
                         <span>

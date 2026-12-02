@@ -89,7 +89,10 @@ export class LocalAdapter implements DataAdapter {
       createdAt: now,
       updatedAt: now,
     }));
-    const tx = database.transaction(['schedules', 'employees', 'users', 'holidays', 'meta'], 'readwrite');
+    const tx = database.transaction(
+      ['schedules', 'employees', 'users', 'holidays', 'meta'],
+      'readwrite',
+    );
     for (const schedule of schedules) await tx.objectStore('schedules').put(schedule);
     await tx.objectStore('meta').put({ key: 'settings', value: { ...DEFAULT_SETTINGS } });
     await tx.objectStore('users').put({
@@ -277,7 +280,7 @@ export class LocalAdapter implements DataAdapter {
   private async currentRecord(): Promise<
     (HrUser & { id: string; passwordHash: string; salt: string }) | null
   > {
-    let uid = '';
+    let uid: string;
     try {
       uid = localStorage.getItem(SESSION_KEY) ?? '';
     } catch {
@@ -286,8 +289,7 @@ export class LocalAdapter implements DataAdapter {
     if (!uid) return null;
     const database = await db();
     const record = (await database.get('users', uid)) as
-      | (HrUser & { id: string; passwordHash: string; salt: string })
-      | undefined;
+      (HrUser & { id: string; passwordHash: string; salt: string }) | undefined;
     if (!record || !record.active) return null;
     return record;
   }
@@ -295,7 +297,14 @@ export class LocalAdapter implements DataAdapter {
   private async requireUser(): Promise<HrUser> {
     const record = await this.currentRecord();
     if (!record) throw new Error('Acesso restrito. Entre com sua conta do RH.');
-    return { uid: record.id, email: record.email, name: record.name, role: record.role, active: true, createdAt: record.createdAt };
+    return {
+      uid: record.id,
+      email: record.email,
+      name: record.name,
+      role: record.role,
+      active: true,
+      createdAt: record.createdAt,
+    };
   }
 
   private async log(
@@ -468,7 +477,14 @@ export class LocalAdapter implements DataAdapter {
         updatedAt: now,
       };
       await database.put('employees', employee);
-      await this.log('employee.create', 'employees', employee.id, 'Cadastro de funcionário', undefined, employee);
+      await this.log(
+        'employee.create',
+        'employees',
+        employee.id,
+        'Cadastro de funcionário',
+        undefined,
+        employee,
+      );
       this.emit();
       return employee;
     },
@@ -488,7 +504,11 @@ export class LocalAdapter implements DataAdapter {
                 ? before.consent?.grantedAt
                   ? before.consent
                   : { grantedAt: Date.now(), version: '1.0' }
-                : { grantedAt: before.consent?.grantedAt ?? null, version: '1.0', revokedAt: Date.now() },
+                : {
+                    grantedAt: before.consent?.grantedAt ?? null,
+                    version: '1.0',
+                    revokedAt: Date.now(),
+                  },
             }),
       };
       await database.put('employees', after);
@@ -510,14 +530,14 @@ export class LocalAdapter implements DataAdapter {
       const database = await db();
       const employee = (await database.get('employees', input.employeeId)) as Employee | undefined;
       if (!employee) throw new Error('Funcionário não encontrado.');
-      if (employee.status === 'inactive') throw new Error('Funcionário inativo não pode bater ponto.');
+      if (employee.status === 'inactive')
+        throw new Error('Funcionário inativo não pode bater ponto.');
       const all = (await database.getAll('punches')) as Punch[];
       const own = all
         .filter((punch) => punch.employeeId === input.employeeId && punch.status !== 'cancelled')
         .sort((a, b) => a.at - b.at);
       const settingsRecord = (await database.get('meta', 'settings')) as
-        | { key: string; value: CompanySettings }
-        | undefined;
+        { key: string; value: CompanySettings } | undefined;
       const minInterval = settingsRecord?.value.minIntervalSeconds ?? 60;
       const last = own[own.length - 1];
       const at = input.localNow ?? Date.now();
@@ -553,7 +573,11 @@ export class LocalAdapter implements DataAdapter {
       this.emit();
       return punch;
     },
-    listByEmployee: async (employeeId: string, startMs: number, endMs: number): Promise<Punch[]> => {
+    listByEmployee: async (
+      employeeId: string,
+      startMs: number,
+      endMs: number,
+    ): Promise<Punch[]> => {
       const database = await db();
       const punches = (await database.getAll('punches')) as Punch[];
       return punches
@@ -565,7 +589,9 @@ export class LocalAdapter implements DataAdapter {
     listByRange: async (startMs: number, endMs: number): Promise<Punch[]> => {
       const database = await db();
       const punches = (await database.getAll('punches')) as Punch[];
-      return punches.filter((punch) => punch.at >= startMs && punch.at <= endMs).sort((a, b) => a.at - b.at);
+      return punches
+        .filter((punch) => punch.at >= startMs && punch.at <= endMs)
+        .sort((a, b) => a.at - b.at);
     },
     subscribeToday: (callback: (punches: Punch[]) => void): (() => void) => {
       let last = '';
@@ -630,7 +656,14 @@ export class LocalAdapter implements DataAdapter {
       const now = Date.now();
       const schedule: Schedule = { ...input, id: randomId(10), createdAt: now, updatedAt: now };
       await database.put('schedules', schedule);
-      await this.log('schedule.create', 'schedules', schedule.id, 'Criação de jornada', undefined, schedule);
+      await this.log(
+        'schedule.create',
+        'schedules',
+        schedule.id,
+        'Criação de jornada',
+        undefined,
+        schedule,
+      );
       return schedule;
     },
     update: async (id: string, input: Partial<Schedule>): Promise<void> => {
@@ -653,7 +686,14 @@ export class LocalAdapter implements DataAdapter {
       const database = await db();
       const holiday: Holiday = { ...input, id: randomId(10), createdAt: Date.now() };
       await database.put('holidays', holiday);
-      await this.log('holiday.create', 'holidays', holiday.id, 'Cadastro de feriado', undefined, holiday);
+      await this.log(
+        'holiday.create',
+        'holidays',
+        holiday.id,
+        'Cadastro de feriado',
+        undefined,
+        holiday,
+      );
       return holiday;
     },
     remove: async (id: string): Promise<void> => {
@@ -743,7 +783,14 @@ export class LocalAdapter implements DataAdapter {
         lastSeenAt: Date.now(),
       };
       await database.put('devices', device);
-      await this.log('device.create', 'devices', device.id, 'Cadastro de quiosque', undefined, device);
+      await this.log(
+        'device.create',
+        'devices',
+        device.id,
+        'Cadastro de quiosque',
+        undefined,
+        device,
+      );
       return device;
     },
     setAuthorized: async (id: string, authorized: boolean): Promise<void> => {
@@ -771,8 +818,7 @@ export class LocalAdapter implements DataAdapter {
     get: async (): Promise<CompanySettings> => {
       const database = await db();
       const record = (await database.get('meta', 'settings')) as
-        | { key: string; value: CompanySettings }
-        | undefined;
+        { key: string; value: CompanySettings } | undefined;
       return { ...DEFAULT_SETTINGS, ...(record?.value ?? {}) };
     },
     update: async (input: Partial<CompanySettings>): Promise<void> => {
@@ -780,7 +826,14 @@ export class LocalAdapter implements DataAdapter {
       const before = await this.settings.get();
       const after = { ...before, ...input };
       await database.put('meta', { key: 'settings', value: after });
-      await this.log('settings.update', 'settings', 'main', 'Alteração de configurações', before, after);
+      await this.log(
+        'settings.update',
+        'settings',
+        'main',
+        'Alteração de configurações',
+        before,
+        after,
+      );
     },
   };
 
@@ -818,7 +871,12 @@ export class LocalAdapter implements DataAdapter {
         createdAt: user.createdAt,
       }));
     },
-    create: async (input: { name: string; email: string; password: string; role: HrRole }): Promise<void> => {
+    create: async (input: {
+      name: string;
+      email: string;
+      password: string;
+      role: HrRole;
+    }): Promise<void> => {
       const user = await this.requireUser();
       if (user.role !== 'admin') throw new Error('Apenas administradores podem criar usuários.');
       const database = await db();
@@ -850,13 +908,17 @@ export class LocalAdapter implements DataAdapter {
     },
     deactivate: async (uid: string): Promise<void> => {
       const user = await this.requireUser();
-      if (user.role !== 'admin') throw new Error('Apenas administradores podem desativar usuários.');
+      if (user.role !== 'admin')
+        throw new Error('Apenas administradores podem desativar usuários.');
       if (user.uid === uid) throw new Error('Você não pode desativar a própria conta.');
       const database = await db();
       const before = (await database.get('users', uid)) as (HrUser & { id: string }) | undefined;
       if (!before) throw new Error('Usuário não encontrado.');
       await database.put('users', { ...before, active: false });
-      await this.log('user.deactivate', 'users', uid, 'Desativação de usuário', before, { ...before, active: false });
+      await this.log('user.deactivate', 'users', uid, 'Desativação de usuário', before, {
+        ...before,
+        active: false,
+      });
     },
   };
 
@@ -876,8 +938,7 @@ export class LocalAdapter implements DataAdapter {
     get: async (employeeId: string): Promise<FaceTemplate | null> => {
       const database = await db();
       const record = (await database.get('faces', employeeId)) as
-        | (FaceTemplate & { id: string })
-        | undefined;
+        (FaceTemplate & { id: string }) | undefined;
       return record ?? null;
     },
     list: async (): Promise<Array<FaceTemplate & { employeeId: string }>> => {
@@ -893,8 +954,7 @@ export class LocalAdapter implements DataAdapter {
     getKey: async (): Promise<string> => {
       const database = await db();
       const record = (await database.get('meta', 'faceKey')) as
-        | { key: string; value: string }
-        | undefined;
+        { key: string; value: string } | undefined;
       if (record?.value) return record.value;
       const bytes = crypto.getRandomValues(new Uint8Array(32));
       const key = btoa(String.fromCharCode(...bytes));
@@ -907,7 +967,18 @@ export class LocalAdapter implements DataAdapter {
     await this.requireUser();
     const database = await db();
     const data: Record<string, unknown> = {};
-    for (const store of ['employees', 'punches', 'requests', 'schedules', 'holidays', 'audit', 'devices', 'receipts', 'seals', 'faces']) {
+    for (const store of [
+      'employees',
+      'punches',
+      'requests',
+      'schedules',
+      'holidays',
+      'audit',
+      'devices',
+      'receipts',
+      'seals',
+      'faces',
+    ]) {
       data[store] = await database.getAll(store);
     }
     data.settings = await this.settings.get();
@@ -917,7 +988,18 @@ export class LocalAdapter implements DataAdapter {
   importAll = async (data: Record<string, unknown>): Promise<void> => {
     await this.requireUser();
     const database = await db();
-    const stores = ['employees', 'punches', 'requests', 'schedules', 'holidays', 'audit', 'devices', 'receipts', 'seals', 'faces'];
+    const stores = [
+      'employees',
+      'punches',
+      'requests',
+      'schedules',
+      'holidays',
+      'audit',
+      'devices',
+      'receipts',
+      'seals',
+      'faces',
+    ];
     for (const store of stores) {
       const rows = data[store];
       if (!Array.isArray(rows)) continue;

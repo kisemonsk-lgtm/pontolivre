@@ -1,0 +1,244 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isHr() {
+      return signedIn() && userData().active == true
+        && userData().role in ['admin', 'analyst', 'assistant'];
+    }
+
+    function isAdmin() {
+      return isHr() && userData().role == 'admin';
+    }
+
+    function bootstrapDone() {
+      return exists(/databases/$(database)/documents/settings/bootstrap)
+        && get(/databases/$(database)/documents/settings/bootstrap).data.completed == true;
+    }
+
+    function validEmployeeRef() {
+      return exists(/databases/$(database)/documents/publicEmployees/$(request.resource.data.employeeId));
+    }
+
+    // ---------------------------------------------------------------------
+    // Configuração inicial (primeiro administrador)
+    // ---------------------------------------------------------------------
+    match /settings/bootstrap {
+      allow read: if true;
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/settings/bootstrap)
+        && request.resource.data.completed == true
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Contas do RH. O papel fica no documento protegido users/{uid};
+    // no plano gratuito não há Custom Claims.
+    // ---------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isHr());
+      allow list: if isHr();
+      allow create: if signedIn()
+        && (
+          isAdmin()
+          || (
+            request.auth.uid == uid
+            && !bootstrapDone()
+            && request.resource.data.role == 'admin'
+          )
+        )
+        && request.resource.data.active == true
+        && request.resource.data.email is string
+        && request.resource.data.role in ['admin', 'analyst', 'assistant'];
+      allow update: if isAdmin()
+        && request.resource.data.role in ['admin', 'analyst', 'assistant']
+        && request.resource.data.active is bool;
+      allow delete: if false;
+    }
+
+    match /audit/{entryId} {
+      allow read: if isHr();
+      allow create: if isHr()
+        && request.resource.data.at == request.time
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.action is string
+        && request.resource.data.entity is string
+        && request.resource.data.entityId is string;
+      allow update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Dados públicos usados pela tela do funcionário e pelo espelho.
+    // Nenhum dado sensível (CPF, e-mail, telefone, biometria) fica aqui.
+    // ---------------------------------------------------------------------
+    match /publicEmployees/{employeeId} {
+      allow read: if true;
+      allow create, update: if isHr()
+        && request.resource.data.name is string
+        && request.resource.data.registration is string
+        && request.resource.data.status in ['active', 'inactive', 'vacation'];
+      allow delete: if isHr();
+    }
+
+    match /employees/{employeeId} {
+      allow read, write: if isHr();
+    }
+
+    match /schedules/{scheduleId} {
+      allow read: if true;
+      allow write: if isHr();
+    }
+
+    match /holidays/{holidayId} {
+      allow read: if true;
+      allow write: if isHr();
+    }
+
+    // Configurações gerais não contêm segredos e alimentam o espelho público.
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update: if settingId == 'main'
+        && (isHr() || (signedIn() && !bootstrapDone()));
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Batidas: criação pública (funcionário sem login), mas o horário é
+    // sempre request.time. Ajustes e cancelamentos exigem RH + justificativa.
+    // ---------------------------------------------------------------------
+    match /punches/{punchId} {
+      allow get, list: if true;
+      allow create: if request.resource.data.keys().hasOnly([
+          'employeeId', 'at', 'method', 'origin', 'status', 'deviceId', 'hash', 'createdAt'
+        ])
+        && validEmployeeRef()
+        && request.resource.data.at == request.time
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.method in ['face', 'name', 'pin', 'offline']
+        && request.resource.data.origin in ['employee', 'kiosk', 'offline']
+        && request.resource.data.status in ['valid', 'pending_review']
+        && (
+          request.resource.data.method == 'offline'
+            ? request.resource.data.status == 'pending_review'
+              && request.resource.data.origin == 'offline'
+            : request.resource.data.status == 'valid'
+        )
+        && request.resource.data.hash == ''
+        && (
+          !('deviceId' in request.resource.data)
+          || request.resource.data.deviceId == null
+          || (
+            signedIn()
+            && request.resource.data.deviceId is string
+            && get(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.authorized == true
+          )
+        );
+      allow update: if isHr()
+        && request.resource.data.employeeId == resource.data.employeeId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'at', 'justification', 'editedAt', 'status', 'cancelledAt'
+        ])
+        && (
+          !('justification' in request.resource.data)
+          || (request.resource.data.justification is string
+            && request.resource.data.justification.size() >= 10)
+        );
+      allow delete: if false;
+    }
+
+    // Comprovante público de uma batida. O id é igual ao da batida.
+    match /receipts/{receiptId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.at == request.time
+        && request.resource.data.status in ['valid', 'pending_review']
+        && request.resource.data.employeeId is string
+        && request.resource.data.employeeName is string
+        && request.resource.data.method in ['face', 'name', 'pin', 'offline']
+        && getAfter(/databases/$(database)/documents/punches/$(receiptId)).data.employeeId
+          == request.resource.data.employeeId;
+      allow update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Solicitações do funcionário. O navegador guarda os ids localmente;
+    // leitura individual é pública, listagem completa é restrita ao RH.
+    // ---------------------------------------------------------------------
+    match /requests/{requestId} {
+      allow get: if true;
+      allow list: if isHr();
+      allow create: if request.resource.data.keys().hasOnly([
+          'employeeId', 'kind', 'date', 'reason', 'attachmentName', 'attachmentData',
+          'status', 'createdAt'
+        ])
+        && validEmployeeRef()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.kind in ['justification', 'certificate', 'forgot', 'adjustment', 'vacation']
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 10
+        && request.resource.data.reason.size() <= 2000
+        && (
+          !('attachmentName' in request.resource.data)
+          || (request.resource.data.attachmentName is string
+            && request.resource.data.attachmentName.size() <= 200)
+        )
+        && (
+          !('attachmentData' in request.resource.data)
+          || (
+            request.resource.data.attachmentData is string
+            && request.resource.data.attachmentData.size() <= 950000
+          )
+        );
+      allow update: if isHr()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'decidedAt', 'decidedBy', 'decisionNote'
+        ])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.decidedAt == request.time
+        && request.resource.data.decidedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Biometria: vetores cifrados. Apenas RH autenticado lê a chave e os
+    // templates; o quiosque também exige login + dispositivo autorizado.
+    // ---------------------------------------------------------------------
+    match /faceTemplates/{employeeId} {
+      allow read, write: if isHr();
+    }
+
+    match /faceKeys/{keyId} {
+      allow read, write: if isHr();
+    }
+
+    match /devices/{deviceId} {
+      allow read, write: if isHr();
+    }
+
+    match /seals/{sealId} {
+      allow read: if isHr();
+      allow create: if isHr()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.month is string
+        && request.resource.data.hash is string;
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
