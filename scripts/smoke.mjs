@@ -21,7 +21,7 @@ await page.screenshot({ path: `${outDir}/01-funcionario-claro.png`, fullPage: tr
 await page.getByTestId('punch-button').click();
 await page.getByPlaceholder('Buscar por nome ou matrícula').fill('Joana');
 await page.waitForTimeout(300);
-await page.getByRole('listitem').filter({ hasText: 'Joana Prado' }).click();
+await page.locator('.employee-option').filter({ hasText: 'Joana Prado' }).click();
 await page.getByRole('button', { name: 'Confirmar' }).click();
 await page.waitForTimeout(900);
 await page.screenshot({ path: `${outDir}/02-comprovante-batida.png`, fullPage: true });

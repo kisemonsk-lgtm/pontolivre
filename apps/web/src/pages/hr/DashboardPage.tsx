@@ -18,12 +18,7 @@ import {
   Clock3,
   Users,
 } from 'lucide-react';
-import {
-  computeDays,
-  isScheduledWorkday,
-  monthKey,
-  toDateKey,
-} from '@pontolivre/shared';
+import { computeDays, isScheduledWorkday, monthKey, toDateKey } from '@pontolivre/shared';
 import { PageTitle } from '../../components/HrLayout';
 import { Avatar, Badge, Card, Skeleton, StatusBadge } from '../../components/ui';
 import {
@@ -45,10 +40,15 @@ export function DashboardPage() {
 
   const today = toDateKey(new Date());
   const active = employees.filter((employee) => employee.status === 'active');
-  const employeeById = useMemo(() => new Map(employees.map((employee) => [employee.id, employee])), [employees]);
+  const employeeById = useMemo(
+    () => new Map(employees.map((employee) => [employee.id, employee])),
+    [employees],
+  );
 
   const present = useMemo(() => {
-    const ids = new Set(punches.filter((punch) => punch.status !== 'cancelled').map((punch) => punch.employeeId));
+    const ids = new Set(
+      punches.filter((punch) => punch.status !== 'cancelled').map((punch) => punch.employeeId),
+    );
     return active.filter((employee) => ids.has(employee.id));
   }, [punches, active]);
 
@@ -139,14 +139,17 @@ export function DashboardPage() {
             <span className="stat-value">{present.length}</span>
             <span className="stat-delta">
               <CheckCircle2 size={12} aria-hidden="true" />
-              {active.length > 0 ? Math.round((present.length / active.length) * 100) : 0}% da equipe
+              {active.length > 0 ? Math.round((present.length / active.length) * 100) : 0}% da
+              equipe
             </span>
           </div>
           <div className="stat">
             <span className="stat-label">Horas registradas hoje</span>
             <span className="stat-value">
               {Math.floor(workedToday / 60)}
-              <span style={{ fontSize: '0.5em', letterSpacing: 0 }}>h{String(workedToday % 60).padStart(2, '0')}</span>
+              <span style={{ fontSize: '0.5em', letterSpacing: 0 }}>
+                h{String(workedToday % 60).padStart(2, '0')}
+              </span>
             </span>
             <span className="stat-delta">
               <Clock3 size={12} aria-hidden="true" /> soma dos intervalos
@@ -176,10 +179,25 @@ export function DashboardPage() {
           </div>
           <div style={{ height: 220 }} aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={hourly} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+              <BarChart
+                data={hourly}
+                margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                accessibilityLayer={false}
+              >
                 <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-                <XAxis dataKey="hour" tick={{ fill: 'var(--text-subtle)', fontSize: 11 }} axisLine={false} tickLine={false} interval={3} />
-                <YAxis tick={{ fill: 'var(--text-subtle)', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <XAxis
+                  dataKey="hour"
+                  tick={{ fill: 'var(--text-subtle)', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={3}
+                />
+                <YAxis
+                  tick={{ fill: 'var(--text-subtle)', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  allowDecimals={false}
+                />
                 <ChartTooltip
                   contentStyle={{
                     background: 'var(--surface)',
@@ -202,7 +220,7 @@ export function DashboardPage() {
               <h2 className="card-title">Ao vivo</h2>
               <p className="card-subtitle">Últimas batidas registradas</p>
             </div>
-            <span className="live-dot" aria-label="Atualizando em tempo real" />
+            <span className="live-dot" role="status" aria-label="Atualizando em tempo real" />
           </div>
           {punchesLoading ? (
             <div className="stack-sm">
@@ -222,11 +240,18 @@ export function DashboardPage() {
                     <div className="grow">
                       <strong>{employee?.name ?? 'Funcionário'}</strong>
                       <span className="tiny subtle">
-                        {punch.method === 'face' ? 'reconhecimento facial' : punch.method === 'name' ? 'por nome' : punch.method}
+                        {punch.method === 'face'
+                          ? 'reconhecimento facial'
+                          : punch.method === 'name'
+                            ? 'por nome'
+                            : punch.method}
                       </span>
                     </div>
                     <span className="numeric small">
-                      {new Date(punch.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                      {new Date(punch.at).toLocaleTimeString('pt-BR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </li>
                 );
@@ -258,7 +283,10 @@ export function DashboardPage() {
                     <Avatar name={employee?.name ?? '?'} size="sm" />
                     <div className="grow">
                       <strong>{employee?.name ?? 'Funcionário'}</strong>
-                      <span className="tiny subtle">{kindLabel(request.kind)} · ref. {request.date.split('-').reverse().join('/')}</span>
+                      <span className="tiny subtle">
+                        {kindLabel(request.kind)} · ref.{' '}
+                        {request.date.split('-').reverse().join('/')}
+                      </span>
                     </div>
                     <StatusBadge status={request.status} labels={{ pending: 'Pendente' }} />
                   </li>
@@ -300,8 +328,8 @@ export function DashboardPage() {
             </ul>
           )}
           <p className="tiny subtle" style={{ marginTop: 12 }}>
-            Considera jornada prevista, feriados e horário local. Ausências justificadas aparecem na fila de
-            solicitações.
+            Considera jornada prevista, feriados e horário local. Ausências justificadas aparecem na
+            fila de solicitações.
           </p>
         </Card>
       </div>

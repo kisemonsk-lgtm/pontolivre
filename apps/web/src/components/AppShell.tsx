@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n';
 import { IS_DEMO } from '../data';
 import { LogoMark, Wordmark } from './Logo';
 import { CommandPalette, CommandTrigger } from './CommandPalette';
+import { OfflineBanner } from './OfflineBanner';
 import { Badge, Tooltip } from './ui';
 import { cn } from '../lib/utils';
 
@@ -55,13 +56,24 @@ export function AppShell() {
             </button>
           </Tooltip>
           <Tooltip label={t('theme.toggle')}>
-            <button type="button" className="icon-btn" aria-label={t('theme.toggle')} onClick={toggle}>
-              {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={t('theme.toggle')}
+              onClick={toggle}
+            >
+              {theme === 'dark' ? (
+                <Sun size={17} aria-hidden="true" />
+              ) : (
+                <Moon size={17} aria-hidden="true" />
+              )}
             </button>
           </Tooltip>
           <CommandTrigger />
         </div>
       </header>
+
+      <OfflineBanner />
 
       <div id="conteudo" style={{ display: 'contents' }}>
         <Outlet />
@@ -76,7 +88,10 @@ export function EmployeeLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className="employee-main">
       {children}
-      <footer className="row-between small subtle" style={{ marginTop: 'var(--space-7)', flexWrap: 'wrap', gap: 12 }}>
+      <footer
+        className="row-between small subtle"
+        style={{ marginTop: 'var(--space-7)', flexWrap: 'wrap', gap: 12 }}
+      >
         <span>PontoLivre · software livre sob licença MIT</span>
         <Link to="/rh/login" className="small">
           Área do RH
