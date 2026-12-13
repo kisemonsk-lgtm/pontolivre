@@ -32,7 +32,7 @@ jobs:
         run: |
           cp apps/web/dist-demo/index.html apps/web/dist-demo/404.html
           touch apps/web/dist-demo/.nojekyll
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist-demo
